@@ -73,6 +73,24 @@ module.exports = function (tp) {
         return validate((await Argo.read({ path })).clone());
     };
 
+    const update = async (patch = {}) => {
+        if (typeof patch !== "object" || patch === null || Array.isArray(patch)) {
+            throw new Error("tS-config: el patch debe ser un objeto JSON.");
+        }
+
+        const config = validate({
+            ...(await load()),
+            ...patch,
+        });
+
+        if (exists()) {
+            await new Argo({ path, data: config }).write(true);
+        } else {
+            await Argo.create({ path, data: config });
+        }
+        return config;
+    };
+
     const wizard = async ({ force = false } = {}) => {
         if (exists() && force !== true) {
             throw new Error(`tS-config: "${path}" ya existe; se requiere force: true.`);
@@ -106,5 +124,5 @@ module.exports = function (tp) {
         await Argo.create({ path, data: config });
     };
 
-    return { getPath, exists, defaults, load, wizard };
+    return { getPath, exists, defaults, load, update, wizard };
 };
