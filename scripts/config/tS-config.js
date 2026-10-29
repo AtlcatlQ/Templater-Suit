@@ -114,14 +114,7 @@ module.exports = function (tp) {
             ),
         });
 
-        if (exists()) {
-            if (force !== true) {
-                throw new Error(`tS-config: "${path}" ya existe; se requiere force: true.`);
-            }
-            await new Argo({ path, data: config }).write(true);
-            return;
-        }
-        await Argo.create({ path, data: config });
+        await update(config);
     };
 
     return { getPath, exists, defaults, load, update, wizard };
