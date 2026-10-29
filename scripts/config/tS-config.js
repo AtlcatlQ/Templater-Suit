@@ -13,6 +13,8 @@ module.exports = function (tp) {
         defaultSelectorLimit: 10,
         defaultSelectorPlaceholder: "Select option...",
         defaultDateFormat: "YYYY-MM-DD",
+        vasherPath: "",
+        noticeOnVasherLoad: true,
     };
 
     const validate = (value) => {
@@ -25,6 +27,7 @@ module.exports = function (tp) {
             switch (key) {
                 case "abortOnCancel":
                 case "noticeOnFolderCreation":
+                case "noticeOnVasherLoad":
                     if (typeof option !== "boolean") {
                         throw new Error(`tS-config: "${key}" debe ser un booleano.`);
                     }
@@ -36,6 +39,7 @@ module.exports = function (tp) {
                     break;
                 case "defaultSelectorPlaceholder":
                 case "defaultDateFormat":
+                case "vasherPath":
                     if (typeof option !== "string") {
                         throw new Error(`tS-config: "${key}" debe ser una cadena.`);
                     }
