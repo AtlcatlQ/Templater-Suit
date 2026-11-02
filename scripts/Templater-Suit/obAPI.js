@@ -1,6 +1,6 @@
 module.exports = async function (tp) {
     const config = await tp.user["tS-config"](tp).load();
-    const internal = tp.user["tS-obAPI"]();
+    const internal = tp.user["tS-obAPI"](tp);
 
     return {
         ...internal,

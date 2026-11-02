@@ -2,28 +2,78 @@
  * @description API de Obsidian Simplificada.
  */
 
+module.exports = function (tp) {
+    const config = tp.user["tS-resolveConfig"](tp);
 const { vault, fileManager } = app;
 
-const fail = (message, error) => {
-    new Notice(message, 5000);
-    throw error ?? new Error(message);
-};
+    const notify = ({
+        message,
+        level = "info",
+        target = config.notification.target,
+        duration = config.notification.duration,
+    } = {}) => {
+        const levels = ["trace", "debug", "info", "warn", "error", "silent"];
 
+        if (typeof message !== "string") { throw new TypeError("notification.message debe ser un string."); }
+        const levelIndex = levels.indexOf(level);
+        if (levelIndex === -1) { throw new TypeError("notification.level no es válido."); }
+
+        const threshold = config.notification.level;
+        const thresholdIndex = levels.indexOf(threshold);
+        if (thresholdIndex === -1) { throw new TypeError("notification.level configurado no es válido."); }
+        if (level === "silent" || threshold === "silent") { return; }
+        if (levelIndex < thresholdIndex) { return; }
+
+        if (target === "notice") {
+            if (!Number.isFinite(duration) || !Number.isInteger(duration) || duration < 0) {
+                throw new TypeError("notification.duration debe ser un entero finito no negativo.");
+            }
+            new Notice(message, duration);
+        } else if (target !== "console") {
+            throw new TypeError("notification.target no es válido.");
+        }
+
+        const consoleMethodByLevel = {
+            trace: "trace",
+            debug: "debug",
+            info: "log",
+            warn: "warn",
+            error: "error",
+        };
+        console[consoleMethodByLevel[level]](message);
+    };
+
+    const fail = ({
+        message = "La operación falló.",
+        level = "error",
+        target,
+        duration,
+        cause,
+    } = {}) => {
+        notify({ message, level, target, duration });
+        throw cause ?? new Error(message);
+};
+    
 const attempt = async ({ fn, message, messageOnFail, fallback, fallbackMessage, error } = {}) => {
-    const msg = messageOnFail ?? message ?? "La operación falló.";
+        const defaultMessage = messageOnFail ?? message ?? "La operación falló.";
     try {
         return await fn();
-    } catch (err) {
+        } catch (originalError) {
         if (typeof fallback === "function") {
             try {
                 return await fallback();
-            } catch (fallbackErr) {
-                if (fallbackMessage) { new Notice(fallbackMessage, 5000); }
-                throw error ?? fallbackErr;
+                } catch (fallbackError) {
+                    const finalMessage = fallbackMessage ?? messageOnFail ?? message ?? "La operación falló.";
+                    return fail({
+                        message: finalMessage,
+                        cause: error !== undefined ? error : fallbackError,
+                    });
             }
         }
-        new Notice(msg, 5000);
-        throw error ?? err;
+            return fail({
+                message: defaultMessage,
+                cause: error !== undefined ? error : originalError,
+            });
     }
 };
 
@@ -68,7 +118,7 @@ const resolvePath = ({ path = "", basePath = "" } = {}) => {
 const pathInfo = (path = "") => {
     const regex = /^(?:(?<folder>.*)[\\/])?(?<name>[^\\/]+?)(?:\.(?<extension>[^.\\/]+))?$/;
     if (!regex.test(path)) {
-        fail(`La ruta de archivo "${path}" no es válida.`);
+            fail({ message: `La ruta de archivo "${path}" no es válida.` });
     }
     let groups = regex.exec(path)?.groups || {};
     if (!groups.folder) { groups.folder = ""; }
@@ -77,7 +127,7 @@ const pathInfo = (path = "") => {
 
 const parsePath = ({ folder = "", name, extension = "" } = {}) => {
     if (name === null || name === undefined || String(name).trim() === "") {
-        fail(`El nombre del archivo no es válido.`);
+            fail({ message: `El nombre del archivo no es válido.` });
     }
     const normalizedFolder = normalizePath(folder);
     let path = normalizedFolder ? `${normalizedFolder}/${name.trim()}` : name.trim();
@@ -93,7 +143,7 @@ const requireFile = ({ path = "", basePath = "" } = {}) => {
     const resolvedPath = resolve({ path, basePath });
     const fileObject = vault.getFileByPath(resolvedPath);
     if (!fileObject) {
-        fail(`El archivo "${path}" no existe.`);
+            fail({ message: `El archivo "${path}" no existe.` });
     }
     return fileObject;
 };
@@ -105,7 +155,7 @@ const normalizeFolder = (folder = "") => {
 
 const validateCollisionOptions = ({ overwrite = false, increment = false } = {}) => {
     if (overwrite && increment) {
-        fail(`Las opciones "overwrite" e "increment" son mutuamente excluyentes.`);
+            fail({ message: `Las opciones "overwrite" e "increment" son mutuamente excluyentes.` });
     }
 };
 
@@ -162,6 +212,7 @@ const ObAPI = {
     "requirePath": requirePath,
     "fail": fail,
     "attempt": attempt,
+        "notify": notify,
 
     // CONSTRUCTORS
     "create": async ({ path = "", data = "", options = {}, overwrite = false, increment = false, notice = false, basePath = "" } = {}) => {
@@ -174,7 +225,7 @@ const ObAPI = {
         }
         const existingFile = ObAPI.file({ path: newPath });
         if (existingFile) {
-            if (!overwrite) { fail(`El archivo "${newPath}" ya existe.`); }
+                if (!overwrite) { fail({ message: `El archivo "${newPath}" ya existe.` }); }
             await vault.modify(existingFile, data, options);
             return existingFile;
         }
@@ -195,9 +246,7 @@ const ObAPI = {
                 await vault.createFolder(folder);
             }
         }
-        if (notice && !existed) {
-            new Notice(`Carpeta creada: "${path}".`, 3000);
-        }
+            if (!existed) { notify({ message: `Carpeta creada: "${path}".`, level: "info" }); }
         return ObAPI.folder({ path });
     },
 
@@ -222,11 +271,11 @@ const ObAPI = {
             newPath = incrementedPath(newPath);
         }
         if (!shouldIncrement && newPath === sourcePath) {
-            new Notice(`La copia no se realizó: el destino es el mismo que el origen.`, 3000);
+                notify({ message: `La copia no se realizó: el destino es el mismo que el origen.`, level: "info" });
             return fileObject;
         }
         if (ObAPI.folder({ path: newPath })) {
-            fail(`El destino "${newPath}" es una carpeta.`);
+                fail({ message: `El destino "${newPath}" es una carpeta.` });
         }
         const existingFile = ObAPI.file({ path: newPath });
         if (existingFile && overwrite) {
@@ -234,7 +283,7 @@ const ObAPI = {
             return existingFile;
         }
         if (existingFile) {
-            fail(`El archivo "${newPath}" ya existe.`);
+                fail({ message: `El archivo "${newPath}" ya existe.` });
         }
         await ObAPI.createFolder({ path: folder, notice });
         await vault.copy(fileObject, newPath);
@@ -251,11 +300,11 @@ const ObAPI = {
         if (increment) { targetPath = incrementedPath(targetPath); }
         const { folder } = pathInfo(targetPath);
         if (ObAPI.folder({ path: targetPath })) {
-            fail(`El destino "${targetPath}" es una carpeta.`);
+                fail({ message: `El destino "${targetPath}" es una carpeta.` });
         }
         const existingFile = ObAPI.file({ path: targetPath });
         if (existingFile && existingFile.path !== fileObject.path) {
-            if (!overwrite) { fail(`El archivo "${targetPath}" ya existe.`); }
+                if (!overwrite) { fail({ message: `El archivo "${targetPath}" ya existe.` }); }
             await vault.delete(existingFile);
         }
         if (targetPath === fileObject.path) { return fileObject; }
@@ -306,6 +355,5 @@ const ObAPI = {
     "process": async ({ path = "", fn = (data) => { }, options = {}, basePath = "" } = {}) => await vault.process(requireFile({ path, basePath }), fn, options),
 };
 
-module.exports = function () {
     return ObAPI;
 };

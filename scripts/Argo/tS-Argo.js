@@ -5,20 +5,16 @@
  */
 
 module.exports = function (tp) {
+    const config = tp.user["tS-resolveConfig"](tp);
     const {
         content, rewrite, copy: copyFile, file, create: createFile,
-        pathInfo, parsePath, requirePath, resolvePath,
-    } = tp.user["tS-obAPI"]();
-
-    const fail = (message) => {
-        new Notice(message, 5000);
-        throw new Error(message);
-    };
+        pathInfo, parsePath, requirePath, resolvePath, fail,
+    } = tp.user["tS-obAPI"](tp);
 
     const requireJSONPath = (path = "") => {
         const { extension } = pathInfo(path);
         if (extension?.toLowerCase() !== "json") {
-            fail(`La ruta va a un archivo que no es un JSON.`);
+            fail({ message: `La ruta va a un archivo que no es un JSON.` });
         }
         return requirePath(path);
     };
@@ -27,7 +23,7 @@ module.exports = function (tp) {
         try {
             return JSON.parse(raw);
         } catch {
-            fail(`El archivo "${path}" no es un JSON válido.`);
+            fail({ message: `El archivo "${path}" no es un JSON válido.` });
         }
     };
 
@@ -64,23 +60,23 @@ module.exports = function (tp) {
 
         #requireCollection() {
             if (typeof this.#data !== "object" || this.#data === null) {
-                fail(`Argo: la raíz debe ser un objeto o un array.`);
+                fail({ message: `Argo: la raíz debe ser un objeto o un array.` });
             }
         }
 
         #requireObject() {
             this.#requireCollection();
-            if (this.isArray) { fail(`Argo: se esperaba un objeto, no un array.`); }
+            if (this.isArray) { fail({ message: `Argo: se esperaba un objeto, no un array.` }); }
         }
 
         #requireArray() {
-            if (!this.isArray) { fail(`Argo: se esperaba un array.`); }
+            if (!this.isArray) { fail({ message: `Argo: se esperaba un array.` }); }
         }
 
         // --- Estáticos ---
         static async create({ path = "", data = {}, replacer = null, spaces = 2, basePath = "", notice = Argo.#noticeOnFolderCreation } = {}) {
             const db = new Argo({ path, data, replacer, spaces, basePath });
-            if (file({ path: db.path })) { fail(`El archivo "${db.path}" ya existe.`); }
+            if (file({ path: db.path })) { fail({ message: `El archivo "${db.path}" ya existe.` }); }
             await createFile({
                 path: db.path,
                 data: JSON.stringify(db.#data, db.replacer, db.spaces),
@@ -101,7 +97,7 @@ module.exports = function (tp) {
                 });
             }
             if (ensure) { return Argo.create({ path, data, replacer, spaces, notice }); }
-            fail(`El archivo "${path}" no existe.`);
+            fail({ message: `El archivo "${path}" no existe.` });
         }
 
         static exists({ path = "", basePath = "" } = {}) {
@@ -112,7 +108,7 @@ module.exports = function (tp) {
             const fromPath = async (path) => {
                 path = requireJSONPath(path);
                 path = resolvePath({ path, basePath });
-                if (!file({ path })) { fail(`El archivo "${path}" no existe.`); }
+                if (!file({ path })) { fail({ message: `El archivo "${path}" no existe.` }); }
                 destination = destination.trim()
                     ? resolvePath({ path: destination, basePath })
                     : destination;
@@ -123,7 +119,7 @@ module.exports = function (tp) {
             const fromInstance = async (db) => {
                 if (strict) {
                     if (!(await db.checkSync())) {
-                        fail(`La base "${db.path}" no está sincronizada con el disco.`);
+                        fail({ message: `La base "${db.path}" no está sincronizada con el disco.` });
                     }
                     destination = destination.trim()
                         ? resolvePath({ path: destination, basePath })
@@ -165,7 +161,7 @@ module.exports = function (tp) {
                     if (source instanceof Argo) { return fromInstance(source); }
                 // fallthrough
                 default:
-                    fail(`Argo.copy: el origen debe ser una ruta o una instancia de Argo.`);
+                    fail({ message: `Argo.copy: el origen debe ser una ruta o una instancia de Argo.` });
             }
         }
 
@@ -188,7 +184,7 @@ module.exports = function (tp) {
 
         replace(data) {
             if (typeof data !== "object" || data === null) {
-                fail(`Argo.replace: solo se aceptan objetos o arrays.`);
+                fail({ message: `Argo.replace: solo se aceptan objetos o arrays.` });
             }
             this.#data = structuredClone(data);
             this.#synced = false;
@@ -235,9 +231,9 @@ module.exports = function (tp) {
             if (this.isArray) {
                 return value === undefined ? this.push(key) : this.push(key, value);
             }
-            if (value === undefined) { fail(`Argo.add: se requiere un value.`); }
-            if (typeof key === "number") { fail(`Argo.add: en un objeto la clave no puede ser un número.`); }
-            if (Object.hasOwn(this.#data, key)) { fail(`Argo.add: la clave "${key}" ya existe.`); }
+            if (value === undefined) { fail({ message: `Argo.add: se requiere un value.` }); }
+            if (typeof key === "number") { fail({ message: `Argo.add: en un objeto la clave no puede ser un número.` }); }
+            if (Object.hasOwn(this.#data, key)) { fail({ message: `Argo.add: la clave "${key}" ya existe.` }); }
             return this.#touch((data) => { data[key] = structuredClone(value); });
         }
 
@@ -246,11 +242,11 @@ module.exports = function (tp) {
             this.#requireCollection();
             if (this.isArray) {
                 if (!Number.isInteger(key) || key < 0 || key > this.#data.length) {
-                    fail(`Argo.set: el índice debe ser un entero entre 0 y ${this.#data.length - 1}.`);
+                    fail({ message: `Argo.set: el índice debe ser un entero entre 0 y ${this.#data.length - 1}.` });
                 }
                 return this.#touch((data) => { data[key] = structuredClone(value); });
             }
-            if (typeof key === "number") { fail(`Argo.set: en un objeto la clave no puede ser un número.`); }
+            if (typeof key === "number") { fail({ message: `Argo.set: en un objeto la clave no puede ser un número.` }); }
             return this.#touch((data) => { data[key] = structuredClone(value); });
         }
 
@@ -278,7 +274,7 @@ module.exports = function (tp) {
 
         pop() {
             this.#requireArray();
-            if (this.#data.length === 0) { fail(`Argo.pop: el array está vacío.`); }
+            if (this.#data.length === 0) { fail({ message: `Argo.pop: el array está vacío.` }); }
             const item = this.#data.pop();
             this.#synced = false;
             return structuredClone(item);
@@ -286,7 +282,7 @@ module.exports = function (tp) {
 
         shift() {
             this.#requireArray();
-            if (this.#data.length === 0) { fail(`Argo.shift: el array está vacío.`); }
+            if (this.#data.length === 0) { fail({ message: `Argo.shift: el array está vacío.` }); }
             const item = this.#data.shift();
             this.#synced = false;
             return structuredClone(item);
@@ -322,7 +318,7 @@ module.exports = function (tp) {
 
         filter(fn) {
             this.#requireCollection();
-            if (typeof fn !== "function") { fail(`Argo.filter: se requiere una función.`); }
+            if (typeof fn !== "function") { fail({ message: `Argo.filter: se requiere una función.` }); }
             if (this.isArray) {
                 return this.#data
                     .filter((item, index) => fn(structuredClone(item), index))
@@ -339,7 +335,7 @@ module.exports = function (tp) {
 
         map(fn) {
             this.#requireCollection();
-            if (typeof fn !== "function") { fail(`Argo.map: se requiere una función.`); }
+            if (typeof fn !== "function") { fail({ message: `Argo.map: se requiere una función.` }); }
             if (this.isArray) {
                 return this.#data.map((item, index) => fn(structuredClone(item), index));
             }
@@ -352,7 +348,7 @@ module.exports = function (tp) {
 
         find(fn) {
             this.#requireArray();
-            if (typeof fn !== "function") { fail(`Argo.find: se requiere una función.`); }
+            if (typeof fn !== "function") { fail({ message: `Argo.find: se requiere una función.` }); }
             const item = this.#data.find((el, index) => fn(structuredClone(el), index));
             return item === undefined ? undefined : structuredClone(item);
         }
