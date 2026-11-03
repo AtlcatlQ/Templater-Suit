@@ -22,8 +22,13 @@ module.exports = function (tp) {
     const parse = (path, raw) => {
         try {
             return JSON.parse(raw);
-        } catch {
-            fail({ message: `El archivo "${path}" no es un JSON válido.` });
+        } catch (cause) {
+            fail({
+                message: `El archivo "${path}" no es un JSON válido.`,
+                level: "error",
+                target: "notice",
+                cause,
+            });
         }
     };
 
