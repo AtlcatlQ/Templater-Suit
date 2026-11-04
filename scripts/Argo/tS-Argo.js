@@ -382,7 +382,10 @@ module.exports = function (tp) {
                     existingIsEmpty = false;
                 }
                 if (isEmptyCollection(this.#data) && !existingIsEmpty) {
-                    new Notice(`Argo.write: se va a persistir una colección vacía sobre "${this.path}"`, 5000);
+                    notify({
+                        message: `Argo.write: se va a persistir una colección vacía sobre "${this.path}"`,
+                        level: "warn",
+                    });
                 }
                 await rewrite({ path: this.path, data: payload });
             } else {
