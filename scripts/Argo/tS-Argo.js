@@ -8,7 +8,7 @@ module.exports = function (tp) {
     const config = tp.user["tS-resolveConfig"](tp);
     const {
         content, rewrite, copy: copyFile, file, create: createFile,
-        pathInfo, parsePath, requirePath, resolvePath, fail,
+        pathInfo, parsePath, requirePath, resolvePath, notify, fail,
     } = tp.user["tS-obAPI"](tp);
 
     const requireJSONPath = (path = "") => {
@@ -259,14 +259,14 @@ module.exports = function (tp) {
             this.#requireCollection();
             const label = this.isArray ? `índice ${key}` : `clave "${key}"`;
             if (!this.has(key)) {
-                new Notice(`Argo.delete: ${label} (sin cambios)`, 5000);
+                notify({ message: `Argo.delete: ${label} (sin cambios)` });
                 return this;
             }
             this.#touch((data) => {
                 if (this.isArray) { data.splice(key, 1); }
                 else { delete data[key]; }
             });
-            new Notice(`Argo.delete: eliminado ${label}`, 5000);
+            notify({ message: `Argo.delete: eliminado ${label}` });
             return this;
         }
 
