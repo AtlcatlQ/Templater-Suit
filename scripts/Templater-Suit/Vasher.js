@@ -7,7 +7,7 @@ module.exports = async (tp) => {
     const configService = tp.user["tS-config"](tp);
     const config = await configService.load();
     const { pickFileBy } = await tp.user.SimpleTP(tp);
-    const { fail, load, save } = await tp.user.obAPI(tp);
+    const { fail, load, save, notify } = await tp.user.obAPI(tp);
     const Argo = await tp.user.Argo(tp);
     const REGISTRY_KEY = "NIGHT_BLOOD";
 
@@ -85,10 +85,6 @@ module.exports = async (tp) => {
 
     save(REGISTRY_KEY, breathKeys);
     console.table(report);
-    const noticeOnVasherLoad = config.noticeOnVasherLoad
-        ?? configService.defaults().noticeOnVasherLoad;
-    if (noticeOnVasherLoad) {
-        new Notice("Vasher: Variables de Entorno actualizadas.");
-    }
+    notify({ message: "Vasher: Variables de Entorno actualizadas."});
     return "";
 };
