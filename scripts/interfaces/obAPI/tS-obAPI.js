@@ -117,20 +117,23 @@ module.exports = function (tp) {
 
     const pathInfo = (path = "") => {
         const regex = /^(?:(?<folder>.*)[\\/])?(?<name>[^\\/]+?)(?:\.(?<extension>[^.\\/]+))?$/;
-        if (!regex.test(path)) {
+        const match = regex.exec(path);
+        if (!match) {
             fail({ message: `La ruta de archivo "${path}" no es válida.` });
         }
-        let groups = regex.exec(path)?.groups || {};
+        const groups = match.groups || {};
         if (!groups.folder) { groups.folder = ""; }
         return groups;
     };
 
     const parsePath = ({ folder = "", name, extension = "" } = {}) => {
-        if (name === null || name === undefined || String(name).trim() === "") {
+        if (typeof name !== "string") {
             fail({ message: `El nombre del archivo no es válido.` });
         }
+        const normalizedName = name.trim();
+        if (!normalizedName) { fail({ message: `El nombre del archivo no es válido.` }); }
         const normalizedFolder = normalizePath(folder);
-        let path = normalizedFolder ? `${normalizedFolder}/${name.trim()}` : name.trim();
+        let path = normalizedFolder ? `${normalizedFolder}/${normalizedName}` : normalizedName;
         if (extension) { path += `.${extension}`.trim(); }
         return normalizePath(path);
     };
@@ -139,9 +142,11 @@ module.exports = function (tp) {
 
     const resolve = ({ path = "", basePath = "" } = {}) => resolvePath({ path: requirePath(path.trim()), basePath });
 
+    const findFile = ({ path = "", basePath = "" } = {}) =>
+        vault.getFileByPath(resolve({ path, basePath }));
+
     const requireFile = ({ path = "", basePath = "" } = {}) => {
-        const resolvedPath = resolve({ path, basePath });
-        const fileObject = vault.getFileByPath(resolvedPath);
+        const fileObject = findFile({ path, basePath });
         if (!fileObject) {
             fail({ message: `El archivo "${path}" no existe.` });
         }
@@ -196,7 +201,7 @@ module.exports = function (tp) {
         "save": (key, data) => app.saveLocalStorage(key, data),
 
         // GETTERS (Archivos y Carpetas)
-        "file": ({ path = "", basePath = "" } = {}) => vault.getFileByPath(resolve({ path, basePath })),
+        "file": findFile,
         "folder": ({ path = "", basePath = "" } = {}) => {
             const folder = normalizeFolder(resolvePath({ path, basePath }));
             return folder === "" ? vault.getRoot() : vault.getFolderByPath(folder);
