@@ -37,7 +37,7 @@ module.exports = async (tp) => {
             placeholder: "Selecciona el JSON de variables...",
         });
         if (!file) {
-            fail("Vasher: no se seleccionó un archivo JSON de variables.");
+            fail({ message: "Vasher: no se seleccionó un archivo JSON de variables." });
         }
         return file.path;
     };
@@ -48,13 +48,13 @@ module.exports = async (tp) => {
         BREATHS = await pickVariablesFile();
         variables = await readVariableFile(BREATHS);
         if (!variables) {
-            fail("Vasher: el archivo seleccionado no contiene un objeto JSON válido.");
+            fail({ message: "Vasher: el archivo seleccionado no contiene un objeto JSON válido." });
         }
         await configService.update({ vasherPath: BREATHS });
     }
 
     if (Object.hasOwn(variables, REGISTRY_KEY)) {
-        fail(`A ${REGISTRY_KEY}: No le hacen gracia tus bromas.`);
+        fail({ message: `Vasher: A ${REGISTRY_KEY}: No le hacen gracia tus bromas.` });
     }
 
     const breathKeys = Object.keys(variables);
