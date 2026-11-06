@@ -6,7 +6,7 @@
 module.exports = function (tp) {
     const Argo = tp.user["tS-Argo"](tp);
     const { confirm, prompt, suggester } = tp.user["tS-SimpleTP"](tp);
-    const { notify } = tp.user["tS-obAPI"](tp);
+    const { notify, fail } = tp.user["tS-obAPI"](tp);
     const getDefaults = tp.user["tS-configDefaults"];
     const questions = tp.user["tS-configWizardSchema"]();
     const path = `${tp.app.plugins.plugins["templater-obsidian"].settings.user_scripts_folder}/Templater-Suit/config.json`;
@@ -153,6 +153,40 @@ module.exports = function (tp) {
         return persist(snapshot);
     };
 
+    const clean = async () => {
+        if (!exists()) { return; }
+
+        const configFile = await Argo.read({ path });
+        const configured = configFile.clone();
+        if (!isObject(configured)) {
+            const message = "tS-config: la configuración debe ser un objeto JSON.";
+            fail({ message, level: "error", cause: new TypeError(message) });
+        }
+
+        const defaultConfig = getDefaults();
+        const retainKnownKeys = (value, defaults) => Object.fromEntries(
+            Object.entries(value).filter(([key]) => Object.hasOwn(defaults, key)),
+        );
+        const cleaned = retainKnownKeys(configured, defaultConfig);
+        let removedKeys = Object.keys(configured).length - Object.keys(cleaned).length;
+
+        if (isObject(configured.notification)) {
+            cleaned.notification = retainKnownKeys(configured.notification, defaultConfig.notification);
+            removedKeys += Object.keys(configured.notification).length
+                - Object.keys(cleaned.notification).length;
+        }
+
+        if (!removedKeys) { return; }
+
+        configFile.replace(cleaned);
+        await configFile.write(true);
+        // El JSON conserva los valores conocidos; el snapshot sigue la validación habitual.
+        tp.config.TemplaterSuit = prepareSnapshot(cleaned, defaultConfig);
+        notify({
+            message: `Configuración de Templater-Suit limpiada: ${removedKeys} claves desconocidas eliminadas.`
+        });
+    };
+
     const wizard = async ({ force = false } = {}) => {
         if (exists() && force !== true) {
             notify({
@@ -216,5 +250,5 @@ module.exports = function (tp) {
         return persist(snapshot);
     };
 
-    return { getPath, exists, defaults, load, update, wizard };
+    return { getPath, exists, defaults, load, update, clean, wizard };
 };
