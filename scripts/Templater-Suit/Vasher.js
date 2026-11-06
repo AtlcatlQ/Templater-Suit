@@ -9,6 +9,10 @@ module.exports = async (tp) => {
     const { pickFileBy } = await tp.user.SimpleTP(tp);
     const { fail, load, save, notify } = await tp.user.obAPI(tp);
     const Argo = await tp.user.Argo(tp);
+
+    // REGISTRY_KEY identifica en Local Storage el registro de nombres de variables sincronizadas desde el JSON.
+    // Si la renombras, limpia antes el registro bajo NIGHT_BLOOD y las variables guardadas por Vasher.
+    // “Vasher” y “NIGHT_BLOOD” son referencias a Stormlight Archive, independientes del propósito técnico del script.
     const REGISTRY_KEY = "NIGHT_BLOOD";
 
     const isVariableMap = (value) => typeof value === "object"
