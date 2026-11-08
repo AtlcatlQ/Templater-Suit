@@ -118,18 +118,21 @@ module.exports = function (tp) {
     }
 
     async function fileAndArgoContracts() {
-        const testTp = createObAPITestTp({ level: "error", target: "console" });
+        const testTp = createObAPITestTp({ level: "error", target: "console", duration: 0 });
         const obAPI = tp.user["tS-obAPI"](testTp);
         const Argo = tp.user["tS-Argo"](testTp);
-        const fixtureFolder = "tests/fixtures";
+        const scriptsFolder = tp.app.plugins.plugins["templater-obsidian"].settings.user_scripts_folder;
+        const testsFolder = obAPI.resolvePath({ path: "../tests", basePath: scriptsFolder });
+        const fixtureFolder = `${testsFolder}/fixtures`;
+        const runsFolder = `${testsFolder}/runs`;
         const markdownSource = await obAPI.content({ path: `${fixtureFolder}/obapi-source.md` });
         const validDb = await Argo.read({ path: `${fixtureFolder}/argo-valid.json` });
         assertJsonEqual(validDb.clone(), { fixture: "argo-valid", items: [1, 2, 3] }, "Argo debe leer la fixture JSON válida");
 
-        await obAPI.createFolder({ path: "tests/runs" });
+        await obAPI.createFolder({ path: runsFolder });
         let runFolder;
         while (!runFolder) {
-            const candidate = `tests/runs/${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            const candidate = `${runsFolder}/${Date.now()}-${Math.random().toString(36).slice(2)}`;
             if (!obAPI.folder({ path: candidate }) && !obAPI.file({ path: candidate })) {
                 await obAPI.createFolder({ path: candidate });
                 runFolder = candidate;
@@ -188,7 +191,7 @@ module.exports = function (tp) {
             for (const file of files) { await app.vault.delete(file); }
 
             const folder = app.vault.getFolderByPath(runFolder);
-            if (folder) { await app.vault.delete(folder); }
+            if (folder) { await app.vault.delete(folder, true); }
         } catch (cleanupError) {
             const errors = [testError, cleanupError].filter(Boolean);
             throw new AggregateError(errors, `No se pudo limpiar ${runFolder}.`);
