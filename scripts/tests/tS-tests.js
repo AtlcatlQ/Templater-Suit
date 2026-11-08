@@ -255,7 +255,7 @@ module.exports = function (tp) {
 
     async function manualNotice() {
         const { notify } = tp.user["tS-obAPI"](
-            createObAPITestTp({ level: "info", target: "notice", duration: 1000 }),
+            createObAPITestTp({ level: "info", target: "notice", duration: 0 }),
         );
         notify({ message: "Prueba Templater-Suit: confirma que esta Notice aparece.", level: "info" });
         return "manual";
