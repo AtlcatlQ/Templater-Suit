@@ -43,17 +43,105 @@ module.exports = function (tp) {
     });
 
     async function notificationFiltering() {
-        const testTp = createObAPITestTp({ level: "warn", target: "console" });
+        const mappedLevels = [
+            { level: "trace", method: "trace" },
+            { level: "debug", method: "debug" },
+            { level: "info", method: "log" },
+            { level: "warn", method: "warn" },
+            { level: "error", method: "error" },
+        ];
+        const testTp = createObAPITestTp({ level: "trace", target: "console" });
         const { notify } = tp.user["tS-obAPI"](testTp);
 
         await captureConsole(async (calls) => {
-            notify({ message: "filtrada", level: "info" });
-            assertEqual(calls.length, 0, "El nivel info debe quedar filtrado antes de probar warn");
+            for (const { level, method } of mappedLevels) {
+                const message = `mensaje ${level}`;
+                notify({ message, level });
+                const call = calls.at(-1);
+                assertEqual(call.method, method, `El nivel ${level} debe usar console.${method}`);
+                assertEqual(call.args[0], message, `El nivel ${level} debe conservar su mensaje`);
+            }
+        });
 
-            notify({ message: "visible", level: "warn" });
-            assertEqual(calls.length, 1, "El nivel warn debe generar una sola llamada");
+        await captureConsole(async (calls) => {
+            const thresholdTp = createObAPITestTp({ level: "warn", target: "console" });
+            const thresholdNotify = tp.user["tS-obAPI"](thresholdTp).notify;
+            thresholdNotify({ message: "filtrada", level: "info" });
+            assertEqual(calls.length, 0, "El nivel inferior al umbral no debe producir salida");
+
+            thresholdNotify({ message: "visible", level: "warn" });
+            assertEqual(calls.length, 1, "El nivel del umbral debe generar una llamada");
             assertEqual(calls[0].method, "warn", "El nivel warn debe usar console.warn");
             assertEqual(calls[0].args[0], "visible", "Debe conservarse el mensaje notificado");
+
+            const individualSilent = tp.user["tS-obAPI"](
+                createObAPITestTp({ level: "trace", target: "console" }),
+            ).notify;
+            individualSilent({ message: "silencio individual", level: "silent" });
+            assertEqual(calls.length, 1, "El nivel silent debe silenciar una notificación individual");
+
+            const globallySilent = tp.user["tS-obAPI"](
+                createObAPITestTp({ level: "silent", target: "console" }),
+            ).notify;
+            globallySilent({ message: "silencio global", level: "error" });
+            assertEqual(calls.length, 1, "El umbral silent debe silenciar todas las notificaciones");
+        });
+
+        const assertTypeError = (fn, message) => {
+            let receivedError;
+            try {
+                fn();
+            } catch (error) {
+                receivedError = error;
+            }
+            assertEqual(receivedError instanceof TypeError, true, message);
+        };
+
+        const invalidInputNotify = tp.user["tS-obAPI"](
+            createObAPITestTp({ level: "trace", target: "console" }),
+        ).notify;
+        assertTypeError(
+            () => invalidInputNotify({ message: 42 }),
+            "Un mensaje inválido debe rechazarse con TypeError",
+        );
+        assertTypeError(
+            () => invalidInputNotify({ message: "nivel", level: "verbose" }),
+            "Un nivel inválido debe rechazarse con TypeError",
+        );
+        assertTypeError(
+            () => tp.user["tS-obAPI"](createObAPITestTp({ level: "trace", target: "invalid" }))
+                .notify({ message: "destino" }),
+            "Un destino inválido debe rechazarse con TypeError",
+        );
+        assertTypeError(
+            () => tp.user["tS-obAPI"](
+                createObAPITestTp({ level: "trace", target: "notice", duration: -1 }),
+            ).notify({ message: "duración" }),
+            "Una duración inválida para Notice debe rechazarse con TypeError",
+        );
+
+        await captureConsole(async () => {
+            const originalNotice = globalThis.Notice;
+            const notices = [];
+
+            try {
+                globalThis.Notice = function (message, duration) {
+                    notices.push({ message, duration });
+                };
+
+                const noticeNotify = tp.user["tS-obAPI"](
+                    createObAPITestTp({ level: "trace", target: "notice", duration: 1250 }),
+                ).notify;
+                noticeNotify({ message: "Notice capturada", level: "info" });
+                assertEqual(notices.length, 1, "El destino notice debe seleccionar Notice");
+                assertJsonEqual(
+                    notices[0],
+                    { message: "Notice capturada", duration: 1250 },
+                    "Notice debe recibir el mensaje y duración configurados",
+                );
+            } finally {
+                globalThis.Notice = originalNotice;
+            }
         });
         return "pass";
     }
@@ -253,14 +341,6 @@ module.exports = function (tp) {
         return "pass";
     }
 
-    async function manualNotice() {
-        const { notify } = tp.user["tS-obAPI"](
-            createObAPITestTp({ level: "info", target: "notice", duration: 0 }),
-        );
-        notify({ message: "Prueba Templater-Suit: confirma que esta Notice aparece.", level: "info" });
-        return "manual";
-    }
-
     return {
         notificationFiltering,
         failAndAttempt,
@@ -268,6 +348,5 @@ module.exports = function (tp) {
         fileAndArgoContracts,
         wrapperConfigOrder,
         schemaOrder,
-        manualNotice,
     };
 };
