@@ -146,37 +146,77 @@ module.exports = function (tp) {
         return "pass";
     }
 
-    async function failAndAttempt() {
-        const testTp = createObAPITestTp({ level: "silent", target: "console" });
-        const { fail, attempt } = tp.user["tS-obAPI"](testTp);
+    async function failBehavior() {
+        const silentTp = createObAPITestTp({ level: "silent", target: "console" });
+        const { fail } = tp.user["tS-obAPI"](silentTp);
         const expectedCause = new Error("causa esperada");
-        let receivedCause;
+        let receivedError;
 
         try {
             fail({ message: "fallo esperado", cause: expectedCause });
         } catch (error) {
-            receivedCause = error;
+            receivedError = error;
         }
-        assertEqual(receivedCause, expectedCause, "fail debe propagar cause");
+        assertEqual(receivedError, expectedCause, "fail debe propagar la causa aunque la notificación esté silenciada");
 
-        assertEqual(await attempt({ fn: async () => "éxito" }), "éxito", "attempt debe conservar el éxito");
-        assertEqual(
-            await attempt({ fn: async () => { throw new Error("inicial"); }, fallback: async () => "fallback" }),
-            "fallback",
-            "attempt debe devolver el fallback",
-        );
-
-        const finalCause = new Error("fallo final");
-        receivedCause = undefined;
+        receivedError = undefined;
         try {
-            await attempt({
-                fn: async () => { throw new Error("inicial"); },
-                fallback: async () => { throw finalCause; },
-            });
+            fail({ message: "fallo sin causa" });
         } catch (error) {
-            receivedCause = error;
+            receivedError = error;
         }
-        assertEqual(receivedCause, finalCause, "attempt debe propagar el error del fallback fallido");
+        assertEqual(receivedError instanceof Error, true, "fail debe crear un error cuando no recibe causa");
+        assertEqual(receivedError.message, "fallo sin causa", "fail debe usar el mensaje recibido en el error creado");
+        return "pass";
+    }
+
+    async function attemptBehavior() {
+        const attemptTp = createObAPITestTp({ level: "trace", target: "console" });
+        const { attempt } = tp.user["tS-obAPI"](attemptTp);
+        let receivedError;
+
+        await captureConsole(async (calls) => {
+            assertEqual(await attempt({ fn: async () => "éxito" }), "éxito", "attempt debe conservar el éxito");
+            assertEqual(calls.length, 0, "attempt exitoso no debe notificar un fallo");
+
+            assertEqual(
+                await attempt({ fn: async () => { throw new Error("inicial"); }, fallback: async () => "fallback" }),
+                "fallback",
+                "attempt debe devolver el fallback",
+            );
+            assertEqual(calls.length, 0, "attempt recuperado por fallback no debe notificar el error inicial");
+
+            const originalError = new Error("fallo sin fallback");
+            receivedError = undefined;
+            try {
+                await attempt({ fn: async () => { throw originalError; }, message: "fallo sin fallback" });
+            } catch (error) {
+                receivedError = error;
+            }
+            assertEqual(receivedError, originalError, "attempt sin fallback debe propagar el error original");
+            assertEqual(calls.length, 1, "attempt sin fallback debe emitir una sola notificación final");
+
+            const fallbackError = new Error("fallo del fallback");
+            receivedError = undefined;
+            try {
+                await attempt({
+                    fn: async () => { throw new Error("fallo inicial"); },
+                    fallback: async () => { throw fallbackError; },
+                    message: "fallback fallido",
+                });
+            } catch (error) {
+                receivedError = error;
+            }
+            assertEqual(receivedError, fallbackError, "attempt debe propagar el error final del fallback");
+            assertJsonEqual(
+                calls.map(({ method, args }) => ({ method, message: args[0] })),
+                [
+                    { method: "error", message: "fallo sin fallback" },
+                    { method: "error", message: "fallback fallido" },
+                ],
+                "attempt debe notificar solo el fallo final de cada operación",
+            );
+        });
         return "pass";
     }
 
@@ -343,7 +383,8 @@ module.exports = function (tp) {
 
     return {
         notificationFiltering,
-        failAndAttempt,
+        failBehavior,
+        attemptFallbacks: attemptBehavior,
         pathOperations,
         fileAndArgoContracts,
         wrapperConfigOrder,
