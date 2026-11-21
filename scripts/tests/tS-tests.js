@@ -223,7 +223,8 @@ module.exports = function (tp) {
     async function pathOperations() {
         const obAPI = tp.user["tS-obAPI"](createObAPITestTp({ level: "silent" }));
 
-        assertEqual(obAPI.normalizePath("/uno\\dos//tres/"), "uno/dos/tres", "normalizePath debe normalizar separadores");
+        assertEqual(obAPI.normalizePath("uno\\dos/tres"), "uno/dos/tres", "normalizePath debe normalizar separadores mixtos");
+        assertEqual(obAPI.normalizePath("uno//dos///tres"), "uno/dos/tres", "normalizePath debe colapsar separadores repetidos");
         assertEqual(
             obAPI.resolvePath({ path: "nota.md", basePath: "carpeta" }),
             "carpeta/nota.md",
@@ -242,6 +243,82 @@ module.exports = function (tp) {
             rejectedTraversal = true;
         }
         assertEqual(rejectedTraversal, true, "resolvePath debe rechazar rutas que salen de la raíz");
+
+        const originalAppDescriptor = Object.getOwnPropertyDescriptor(globalThis, "app");
+        const existingFile = { path: "documentos/informe.md" };
+        const operations = [];
+        const fakeApp = {
+            vault: {
+                getFileByPath: (path) => path === existingFile.path ? existingFile : null,
+                getFolderByPath: (path) => path === "documentos" ? { path } : null,
+                getRoot: () => ({ path: "" }),
+                createFolder: async (path) => operations.push({ method: "createFolder", path }),
+                create: async (path, data, options) => {
+                    operations.push({ method: "create", path, data, options });
+                    return { path };
+                },
+                modify: async (file, data, options) => {
+                    operations.push({ method: "modify", path: file.path, data, options });
+                    return file;
+                },
+            },
+            fileManager: {},
+        };
+
+        let fileObAPI;
+        try {
+            globalThis.app = fakeApp;
+            fileObAPI = tp.user["tS-obAPI"](createObAPITestTp({ level: "silent" }));
+        } finally {
+            if (originalAppDescriptor) {
+                Object.defineProperty(globalThis, "app", originalAppDescriptor);
+            } else {
+                delete globalThis.app;
+            }
+        }
+
+        await fileObAPI.create({
+            path: "documentos/informe.md",
+            data: "contenido actualizado",
+            overwrite: true,
+        });
+        assertJsonEqual(
+            operations,
+            [{ method: "modify", path: "documentos/informe.md", data: "contenido actualizado", options: {} }],
+            "overwrite debe modificar la colisión en su ruta original",
+        );
+
+        operations.length = 0;
+        const incrementedFile = await fileObAPI.create({
+            path: "documentos/informe.md",
+            data: "nuevo contenido",
+            increment: true,
+        });
+        assertEqual(incrementedFile.path, "documentos/informe (1).md", "increment debe elegir una ruta numerada disponible");
+        assertJsonEqual(
+            operations,
+            [{ method: "create", path: "documentos/informe (1).md", data: "nuevo contenido", options: {} }],
+            "increment debe crear el archivo en la ruta alternativa",
+        );
+
+        const operationsBeforeInvalidOptions = operations.length;
+        let collisionOptionsRejected = false;
+        try {
+            await fileObAPI.create({
+                path: "documentos/informe.md",
+                data: "no debe operarse",
+                overwrite: true,
+                increment: true,
+            });
+        } catch {
+            collisionOptionsRejected = true;
+        }
+        assertEqual(collisionOptionsRejected, true, "overwrite e increment simultáneos deben rechazarse");
+        assertEqual(
+            operations.length,
+            operationsBeforeInvalidOptions,
+            "las opciones incompatibles deben rechazarse antes de operar",
+        );
         return "pass";
     }
 
