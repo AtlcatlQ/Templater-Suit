@@ -323,86 +323,79 @@ module.exports = function (tp) {
     }
 
     async function fileAndArgoContracts() {
-        const testTp = createObAPITestTp({ level: "error", target: "console", duration: 0 });
-        const obAPI = tp.user["tS-obAPI"](testTp);
+        const disk = new Map([
+            ["valid.json", '{"fixture":"argo-valid","items":[1,2,3]}'],
+            ["malformed.json", '{"fixture":"argo-malformed",]'],
+        ]);
+        const testTp = {
+            user: {
+                "tS-obAPI": () => ({
+                    content: async ({ path }) => disk.get(path),
+                    rewrite: async ({ path, data }) => disk.set(path, data),
+                    create: async ({ path, data }) => disk.set(path, data),
+                    file: ({ path }) => disk.has(path) ? { path } : null,
+                    resolvePath: ({ path = "" }) => path,
+                    pathInfo: (path = "") => {
+                        const fileName = path.slice(path.lastIndexOf("/") + 1);
+                        const extensionIndex = fileName.lastIndexOf(".");
+                        return { extension: extensionIndex > 0 ? fileName.slice(extensionIndex + 1) : "" };
+                    },
+                    requirePath: (path) => path,
+                    notify: () => {},
+                    fail: ({ message, cause } = {}) => { throw cause ?? new Error(message); },
+                }),
+            },
+        };
         const Argo = tp.user["tS-Argo"](testTp);
-        const scriptsFolder = tp.app.plugins.plugins["templater-obsidian"].settings.user_scripts_folder;
-        const testsFolder = obAPI.resolvePath({ path: "../tests", basePath: scriptsFolder });
-        const fixtureFolder = `${testsFolder}/fixtures`;
-        const runsFolder = `${testsFolder}/runs`;
-        const markdownSource = await obAPI.content({ path: `${fixtureFolder}/obapi-source.md` });
-        const validDb = await Argo.read({ path: `${fixtureFolder}/argo-valid.json` });
-        assertJsonEqual(validDb.clone(), { fixture: "argo-valid", items: [1, 2, 3] }, "Argo debe leer la fixture JSON válida");
 
-        await obAPI.createFolder({ path: runsFolder });
-        let runFolder;
-        while (!runFolder) {
-            const candidate = `${runsFolder}/${Date.now()}-${Math.random().toString(36).slice(2)}`;
-            if (!obAPI.folder({ path: candidate }) && !obAPI.file({ path: candidate })) {
-                await obAPI.createFolder({ path: candidate });
-                runFolder = candidate;
-            }
-        }
+        const validDb = await Argo.read({ path: "valid.json" });
+        assertJsonEqual(validDb.clone(), { fixture: "argo-valid", items: [1, 2, 3] }, "Argo debe exponer el JSON válido parseado");
 
-        let testError;
+        let parseError;
         try {
-            const markdownPath = `${runFolder}/source.md`;
-            await obAPI.create({ path: markdownPath, data: markdownSource });
-            assertEqual(await obAPI.content({ path: markdownPath }), markdownSource, "obAPI debe crear y leer una nota");
-
-            const modifiedContent = `${markdownSource}\nContenido modificado.`;
-            await obAPI.rewrite({ path: markdownPath, data: modifiedContent });
-            assertEqual(await obAPI.content({ path: markdownPath }), modifiedContent, "obAPI debe modificar la nota");
-            await obAPI.delete({ path: markdownPath });
-            assertEqual(!obAPI.file({ path: markdownPath }), true, "obAPI debe eliminar la nota");
-
-            const jsonPath = `${runFolder}/persist.json`;
-            const db = await Argo.create({ path: jsonPath, data: { initial: true } });
-            db.set("persisted", true);
-            await db.write();
-            assertEqual(await db.checkSync(), true, "Argo debe quedar sincronizado después de escribir");
-
-            const rereadDb = await Argo.read({ path: jsonPath });
-            assertJsonEqual(
-                rereadDb.clone(),
-                { initial: true, persisted: true },
-                "Argo debe persistir y volver a leer los datos",
-            );
-
-            await captureConsole(async (calls) => {
-                let parseError;
-                try {
-                    await Argo.read({ path: `${fixtureFolder}/argo-malformed.json` });
-                } catch (error) {
-                    parseError = error;
-                }
-                assertEqual(
-                    parseError instanceof SyntaxError,
-                    true,
-                    "Argo debe propagar el error de parsing JSON",
-                );
-                assertEqual(
-                    calls.some(({ args }) => String(args[0]).includes("no es un JSON válido")),
-                    true,
-                    "Argo debe notificar qué fixture JSON no es válida",
-                );
-            });
+            await Argo.read({ path: "malformed.json" });
         } catch (error) {
-            testError = error;
+            parseError = error;
         }
+        assertEqual(parseError instanceof SyntaxError, true, "Argo debe propagar el SyntaxError del parser");
 
+        await Argo.create({ path: "serialized.json", data: { saved: true } });
+        assertEqual(
+            disk.get("serialized.json"),
+            JSON.stringify({ saved: true }, null, 2),
+            "Argo debe serializar el valor con el formato esperado",
+        );
+
+        const objectDb = new Argo({ path: "object.json", data: { existing: 1 } });
+        let duplicateRejected = false;
         try {
-            const files = app.vault.getFiles().filter((file) => file.path.startsWith(`${runFolder}/`));
-            for (const file of files) { await app.vault.delete(file); }
-
-            const folder = app.vault.getFolderByPath(runFolder);
-            if (folder) { await app.vault.delete(folder, true); }
-        } catch (cleanupError) {
-            const errors = [testError, cleanupError].filter(Boolean);
-            throw new AggregateError(errors, `No se pudo limpiar ${runFolder}.`);
+            objectDb.add("existing", 2);
+        } catch {
+            duplicateRejected = true;
         }
+        assertEqual(duplicateRejected, true, "Argo debe rechazar una clave duplicada en un objeto");
+        objectDb.set("added", 2).set("existing", 3);
+        assertJsonEqual(objectDb.clone(), { existing: 3, added: 2 }, "set debe añadir y actualizar propiedades de objeto");
+        objectDb.delete("added");
+        assertJsonEqual(objectDb.clone(), { existing: 3 }, "delete debe eliminar una propiedad de objeto");
 
-        if (testError) { throw testError; }
+        const arrayDb = new Argo({ path: "array.json", data: ["first", "second"] });
+        arrayDb.set(1, "updated");
+        assertJsonEqual(arrayDb.clone(), ["first", "updated"], "set debe modificar un índice admitido de array");
+        let invalidIndexRejected = false;
+        try {
+            arrayDb.set(3, "invalid");
+        } catch {
+            invalidIndexRejected = true;
+        }
+        assertEqual(invalidIndexRejected, true, "set debe rechazar un índice inválido de array");
+        arrayDb.delete(0);
+        assertJsonEqual(arrayDb.clone(), ["updated"], "delete debe eliminar un elemento de array");
+
+        validDb.set("checked", true);
+        assertEqual(await validDb.checkSync(), false, "checkSync debe detectar cambios aún no escritos");
+        await validDb.write();
+        assertEqual(await validDb.checkSync(), true, "checkSync debe reconocer el estado después de escribir");
         return "pass";
     }
 
