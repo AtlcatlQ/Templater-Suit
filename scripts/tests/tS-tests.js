@@ -399,45 +399,6 @@ module.exports = function (tp) {
         return "pass";
     }
 
-    async function wrapperConfigOrder() {
-        const events = [];
-        const result = {};
-        const mockTp = {
-            user: {
-                "tS-config": () => ({
-                    load: async () => {
-                        events.push("config");
-                        return tp.user["tS-configDefaults"]();
-                    },
-                }),
-                "tS-obAPI": () => {
-                    events.push("obAPI");
-                    return result;
-                },
-                "tS-Argo": () => {
-                    events.push("Argo");
-                    return result;
-                },
-                "tS-SimpleTP": () => {
-                    events.push("SimpleTP");
-                    return {};
-                },
-            },
-        };
-
-        assertEqual(await tp.user.obAPI(mockTp), result, "obAPI debe devolver su dependencia");
-        assertJsonEqual(events, ["config", "obAPI"], "obAPI debe cargar configuración antes de crear el servicio");
-
-        events.length = 0;
-        assertEqual(await tp.user.Argo(mockTp), result, "Argo debe devolver su dependencia");
-        assertJsonEqual(events, ["config", "Argo"], "Argo debe cargar configuración antes de crear el servicio");
-
-        events.length = 0;
-        await tp.user.SimpleTP(mockTp);
-        assertJsonEqual(events, ["config", "SimpleTP"], "SimpleTP debe cargar configuración antes de crear el servicio");
-        return "pass";
-    }
-
     async function schemaOrder() {
         const defaults = tp.user["tS-configDefaults"]();
         const schema = tp.user["tS-configWizardSchema"]();
@@ -457,7 +418,7 @@ module.exports = function (tp) {
         attemptFallbacks: attemptBehavior,
         pathOperations,
         fileAndArgoContracts,
-        wrapperConfigOrder,
+        ...tp.user["tS-config-tests"](tp),
         schemaOrder,
     };
 };
