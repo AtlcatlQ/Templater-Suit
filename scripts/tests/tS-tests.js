@@ -407,5 +407,6 @@ module.exports = function (tp) {
         fileAndArgoContracts,
         ...tp.user["tS-config-tests"](tp),
         ...tp.user["tS-SimpleTP-tests"](tp),
+        ...tp.user["tS-Vasher-tests"](tp),
     };
 };
