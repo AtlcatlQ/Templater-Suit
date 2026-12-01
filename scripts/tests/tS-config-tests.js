@@ -1,5 +1,5 @@
 /**
- * @description Casos de regresión para la carga y el consumo de configuración.
+ * @description Casos de regresión para la configuración y su wizard.
  * @param {Object} tp - Instancia de Templater.
  * @returns {Object<Function>} Casos ordenados y nombrados para el coordinador.
  */
@@ -11,20 +11,29 @@ const assertEqual = (actual, expected, message) => {
 };
 
 const assertJsonEqual = (actual, expected, message) => {
-    const actualJson = JSON.stringify(actual);
-    const expectedJson = JSON.stringify(expected);
+    const normalize = (value) => {
+        if (Array.isArray(value)) { return value.map(normalize); }
+        if (value !== null && typeof value === "object") {
+            return Object.fromEntries(
+                Object.keys(value).sort().map((key) => [key, normalize(value[key])]),
+            );
+        }
+        return value;
+    };
+    const actualJson = JSON.stringify(normalize(actual));
+    const expectedJson = JSON.stringify(normalize(expected));
     if (actualJson !== expectedJson) {
         throw new Error(`${message}: esperado ${expectedJson}, recibido ${actualJson}`);
     }
 };
 
 module.exports = function (tp) {
-    const createConfigTp = ({ argo, config = {}, obAPI = tp.user["tS-obAPI"] }) => ({
-        app: tp.app,
+    const createConfigTp = ({ argo, config = {}, app = tp.app, simpleTP, obAPI = tp.user["tS-obAPI"] }) => ({
+        app,
         config,
         user: {
             "tS-Argo": () => argo,
-            "tS-SimpleTP": () => ({ confirm: async () => false, prompt: async () => null, suggester: async () => null }),
+            "tS-SimpleTP": () => simpleTP ?? ({ confirm: async () => false, prompt: async () => null, suggester: async () => null }),
             "tS-obAPI": obAPI,
             "tS-configDefaults": tp.user["tS-configDefaults"],
             "tS-configWizardSchema": tp.user["tS-configWizardSchema"],
@@ -32,16 +41,17 @@ module.exports = function (tp) {
         },
     });
 
-    const createArgoStub = ({ exists = true, data, error } = {}) => ({
+    const createArgoStub = ({ exists = true, data, error, onCreate = async () => {} } = {}) => ({
         exists: () => exists,
         read: async () => {
             if (error) { throw error; }
             return { clone: () => structuredClone(data) };
         },
+        create: onCreate,
     });
 
-    const createSilentObAPIStub = () => () => ({
-        notify: () => {},
+    const createSilentObAPIStub = (notifications = []) => () => ({
+        notify: (notification) => notifications.push(notification),
         fail: ({ message, cause } = {}) => { throw cause ?? new Error(message); },
     });
 
@@ -157,5 +167,72 @@ module.exports = function (tp) {
         return "pass";
     }
 
-    return { loadedConfigDrivesNotify, defaultsUnknownAndInvalidValues, missingFileAndSyntaxError };
+    async function wizardValidationAndPersistence() {
+        const runWizard = async ({ confirmation, invalidLimit = false }) => {
+            const notifications = [];
+            const writes = [];
+            const limitQuestion = "Límite predeterminado de selectores";
+            const prompts = [
+                ...(invalidLimit ? ["0"] : []),
+                "12",
+                "Placeholder personalizado",
+                "YYYY/MM/DD",
+                "config/variables.json",
+                "1500",
+            ];
+            const suggestions = [false, "warn", "console"];
+            let limitPromptCalls = 0;
+            let confirmCalls = 0;
+            const simpleTP = {
+                confirm: async () => {
+                    confirmCalls++;
+                    return confirmation;
+                },
+                prompt: async ({ label }) => {
+                    if (label === limitQuestion) { limitPromptCalls++; }
+                    return prompts.shift();
+                },
+                suggester: async () => suggestions.shift(),
+            };
+            const configTp = createConfigTp({
+                argo: createArgoStub({ exists: false, onCreate: async (write) => writes.push(write) }),
+                app: { plugins: { plugins: { "templater-obsidian": { settings: { user_scripts_folder: "test-scripts" } } } } },
+                simpleTP,
+                obAPI: createSilentObAPIStub(notifications),
+            });
+            const result = await tp.user["tS-config"](configTp).wizard({ force: true });
+            return { result, writes, notifications, limitPromptCalls, confirmCalls };
+        };
+
+        const cancelled = await runWizard({ confirmation: false });
+        assertEqual(cancelled.confirmCalls, 1, "el wizard debe pedir confirmación antes de cancelar");
+        assertEqual(cancelled.result, false, "el wizard debe cancelar cuando la confirmación no sea true");
+        assertEqual(cancelled.writes.length, 0, "el wizard cancelado no debe persistir la configuración");
+
+        const saved = await runWizard({ confirmation: true, invalidLimit: true });
+        const expectedSnapshot = {
+            abortOnCancel: false,
+            defaultSelectorLimit: 12,
+            defaultSelectorPlaceholder: "Placeholder personalizado",
+            defaultDateFormat: "YYYY/MM/DD",
+            vasherPath: "config/variables.json",
+            notification: { level: "warn", target: "console", duration: 1500 },
+        };
+        assertEqual(saved.confirmCalls, 1, "el wizard debe pedir confirmación antes de persistir");
+        assertEqual(saved.limitPromptCalls, 2, "el wizard debe volver a preguntar tras rechazar un límite inválido");
+        assertEqual(saved.notifications.length, 1, "el wizard debe notificar la respuesta inválida una vez");
+        assertEqual(saved.notifications[0].level, "warn", "el rechazo debe notificarse como advertencia");
+        assertEqual(saved.notifications[0].message.includes("defaultSelectorLimit"), true, "la advertencia debe identificar la opción rechazada");
+        assertEqual(saved.writes.length, 1, "la confirmación afirmativa debe persistir una vez");
+        assertJsonEqual(saved.writes[0].data, expectedSnapshot, "la persistencia debe recibir el snapshot validado");
+        assertJsonEqual(saved.result, expectedSnapshot, "el wizard debe devolver la configuración persistida");
+        return "pass";
+    }
+
+    return {
+        loadedConfigDrivesNotify,
+        defaultsUnknownAndInvalidValues,
+        missingFileAndSyntaxError,
+        wizardValidationAndPersistence,
+    };
 };

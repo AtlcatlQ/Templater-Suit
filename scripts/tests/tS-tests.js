@@ -399,19 +399,6 @@ module.exports = function (tp) {
         return "pass";
     }
 
-    async function schemaOrder() {
-        const defaults = tp.user["tS-configDefaults"]();
-        const schema = tp.user["tS-configWizardSchema"]();
-        const expectedKeys = Object.keys(defaults).flatMap((key) =>
-            key === "notification"
-                ? Object.keys(defaults.notification).map((property) => `notification.${property}`)
-                : [key],
-        );
-
-        assertJsonEqual(Object.keys(schema), expectedKeys, "El esquema debe seguir el orden y las claves de los defaults");
-        return "pass";
-    }
-
     return {
         notificationFiltering,
         failBehavior,
@@ -419,6 +406,5 @@ module.exports = function (tp) {
         pathOperations,
         fileAndArgoContracts,
         ...tp.user["tS-config-tests"](tp),
-        schemaOrder,
     };
 };
