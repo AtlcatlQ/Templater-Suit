@@ -15,12 +15,13 @@ module.exports = async (tp) => {
     // “Vasher” y “NIGHT_BLOOD” son referencias a Stormlight Archive, independientes del propósito técnico del script.
     const REGISTRY_KEY = "NIGHT_BLOOD";
 
-    const isVariableMap = (value) => typeof value === "object"
-        && value !== null
-        && !Array.isArray(value);
+    const isVariableMap = (value) =>
+        typeof value === "object" && value !== null && !Array.isArray(value);
 
     const readVariableFile = async (path) => {
-        if (!path) { return null; }
+        if (!path) {
+            return null;
+        }
 
         const desired = (await Argo.read({ path })).clone();
         return isVariableMap(desired) ? desired : null;
@@ -41,7 +42,10 @@ module.exports = async (tp) => {
             placeholder: "Selecciona el JSON de variables...",
         });
         if (!file) {
-            fail({ message: "Vasher: no se seleccionó un archivo JSON de variables." });
+            fail({
+                message:
+                    "Vasher: no se seleccionó un archivo JSON de variables.",
+            });
         }
         return file.path;
     };
@@ -52,20 +56,27 @@ module.exports = async (tp) => {
         BREATHS = await pickVariablesFile();
         variables = await readVariableFile(BREATHS);
         if (!variables) {
-            fail({ message: "Vasher: el archivo seleccionado no contiene un objeto JSON válido." });
+            fail({
+                message:
+                    "Vasher: el archivo seleccionado no contiene un objeto JSON válido.",
+            });
         }
         await configService.update({ vasherPath: BREATHS });
     }
 
     if (Object.hasOwn(variables, REGISTRY_KEY)) {
-        fail({ message: `Vasher: A ${REGISTRY_KEY}: No le hacen gracia tus bromas.` });
+        fail({
+            message: `Vasher: A ${REGISTRY_KEY}: No le hacen gracia tus bromas.`,
+        });
     }
 
     const breathKeys = Object.keys(variables);
     const previousBreathKeys = load(REGISTRY_KEY);
     const report = {};
 
-    for (const key of Array.isArray(previousBreathKeys) ? previousBreathKeys : []) {
+    for (const key of Array.isArray(previousBreathKeys)
+        ? previousBreathKeys
+        : []) {
         if (!Object.hasOwn(variables, key)) {
             save(key, null);
             report[key] = "removed";
@@ -83,12 +94,14 @@ module.exports = async (tp) => {
         } else {
             action = "updated";
         }
-        if (action !== "skipped") { save(key, value); }
+        if (action !== "skipped") {
+            save(key, value);
+        }
         report[key] = action;
     }
 
     save(REGISTRY_KEY, breathKeys);
     console.table(report);
-    notify({ message: "Vasher: Variables de Entorno actualizadas."});
+    notify({ message: "Vasher: Variables de Entorno actualizadas." });
     return "";
 };

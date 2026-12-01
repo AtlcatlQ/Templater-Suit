@@ -14,19 +14,35 @@ module.exports = function (tp) {
     } = {}) => {
         const levels = ["trace", "debug", "info", "warn", "error", "silent"];
 
-        if (typeof message !== "string") { throw new TypeError("notification.message debe ser un string."); }
+        if (typeof message !== "string") {
+            throw new TypeError("notification.message debe ser un string.");
+        }
         const levelIndex = levels.indexOf(level);
-        if (levelIndex === -1) { throw new TypeError("notification.level no es válido."); }
+        if (levelIndex === -1) {
+            throw new TypeError("notification.level no es válido.");
+        }
 
         const threshold = config.notification.level;
         const thresholdIndex = levels.indexOf(threshold);
-        if (thresholdIndex === -1) { throw new TypeError("notification.level configurado no es válido."); }
-        if (level === "silent" || threshold === "silent") { return; }
-        if (levelIndex < thresholdIndex) { return; }
+        if (thresholdIndex === -1) {
+            throw new TypeError("notification.level configurado no es válido.");
+        }
+        if (level === "silent" || threshold === "silent") {
+            return;
+        }
+        if (levelIndex < thresholdIndex) {
+            return;
+        }
 
         if (target === "notice") {
-            if (!Number.isFinite(duration) || !Number.isInteger(duration) || duration < 0) {
-                throw new TypeError("notification.duration debe ser un entero finito no negativo.");
+            if (
+                !Number.isFinite(duration) ||
+                !Number.isInteger(duration) ||
+                duration < 0
+            ) {
+                throw new TypeError(
+                    "notification.duration debe ser un entero finito no negativo.",
+                );
             }
             new Notice(message, duration);
         } else if (target !== "console") {
@@ -54,8 +70,16 @@ module.exports = function (tp) {
         throw cause ?? new Error(message);
     };
 
-    const attempt = async ({ fn, message, messageOnFail, fallback, fallbackMessage, error } = {}) => {
-        const defaultMessage = messageOnFail ?? message ?? "La operación falló.";
+    const attempt = async ({
+        fn,
+        message,
+        messageOnFail,
+        fallback,
+        fallbackMessage,
+        error,
+    } = {}) => {
+        const defaultMessage =
+            messageOnFail ?? message ?? "La operación falló.";
         try {
             return await fn();
         } catch (originalError) {
@@ -63,7 +87,11 @@ module.exports = function (tp) {
                 try {
                     return await fallback();
                 } catch (fallbackError) {
-                    const finalMessage = fallbackMessage ?? messageOnFail ?? message ?? "La operación falló.";
+                    const finalMessage =
+                        fallbackMessage ??
+                        messageOnFail ??
+                        message ??
+                        "La operación falló.";
                     return fail({
                         message: finalMessage,
                         cause: error !== undefined ? error : fallbackError,
@@ -79,7 +107,9 @@ module.exports = function (tp) {
 
     /** Equivalente local de obsidian.normalizePath (rutas relativas a la vault). */
     const normalizePath = (path = "") => {
-        if (path == null) { return ""; }
+        if (path == null) {
+            return "";
+        }
         return String(path)
             .normalize("NFC")
             .replace(/\u00A0/g, " ")
@@ -88,23 +118,27 @@ module.exports = function (tp) {
     };
 
     const resolvePath = ({ path = "", basePath = "" } = {}) => {
-        const normalizeSeparators = (value = "") => String(value ?? "")
-            .normalize("NFC")
-            .replace(/\\/g, "/");
+        const normalizeSeparators = (value = "") =>
+            String(value ?? "")
+                .normalize("NFC")
+                .replace(/\\/g, "/");
         const requestedPath = normalizeSeparators(path);
         const requestedBasePath = normalizeSeparators(basePath);
         const isRootPath = requestedPath.startsWith("/");
-        const segments = (isRootPath
-            ? requestedPath
-            : `${requestedBasePath}/${requestedPath}`
+        const segments = (
+            isRootPath ? requestedPath : `${requestedBasePath}/${requestedPath}`
         ).split("/");
         const resolvedSegments = [];
 
         for (const segment of segments) {
-            if (!segment || segment === ".") { continue; }
+            if (!segment || segment === ".") {
+                continue;
+            }
             if (segment === "..") {
                 if (!resolvedSegments.length) {
-                    throw new Error("La ruta intenta salir de la raíz de la vault.");
+                    throw new Error(
+                        "La ruta intenta salir de la raíz de la vault.",
+                    );
                 }
                 resolvedSegments.pop();
                 continue;
@@ -116,13 +150,16 @@ module.exports = function (tp) {
     };
 
     const pathInfo = (path = "") => {
-        const regex = /^(?:(?<folder>.*)[\\/])?(?<name>[^\\/]+?)(?:\.(?<extension>[^.\\/]+))?$/;
+        const regex =
+            /^(?:(?<folder>.*)[\\/])?(?<name>[^\\/]+?)(?:\.(?<extension>[^.\\/]+))?$/;
         const match = regex.exec(path);
         if (!match) {
             fail({ message: `La ruta de archivo "${path}" no es válida.` });
         }
         const groups = match.groups || {};
-        if (!groups.folder) { groups.folder = ""; }
+        if (!groups.folder) {
+            groups.folder = "";
+        }
         return groups;
     };
 
@@ -131,16 +168,23 @@ module.exports = function (tp) {
             fail({ message: `El nombre del archivo no es válido.` });
         }
         const normalizedName = name.trim();
-        if (!normalizedName) { fail({ message: `El nombre del archivo no es válido.` }); }
+        if (!normalizedName) {
+            fail({ message: `El nombre del archivo no es válido.` });
+        }
         const normalizedFolder = normalizePath(folder);
-        let path = normalizedFolder ? `${normalizedFolder}/${normalizedName}` : normalizedName;
-        if (extension) { path += `.${extension}`.trim(); }
+        let path = normalizedFolder
+            ? `${normalizedFolder}/${normalizedName}`
+            : normalizedName;
+        if (extension) {
+            path += `.${extension}`.trim();
+        }
         return normalizePath(path);
     };
 
     const requirePath = (path = "") => parsePath(pathInfo(path));
 
-    const resolve = ({ path = "", basePath = "" } = {}) => resolvePath({ path: requirePath(path.trim()), basePath });
+    const resolve = ({ path = "", basePath = "" } = {}) =>
+        resolvePath({ path: requirePath(path.trim()), basePath });
 
     const findFile = ({ path = "", basePath = "" } = {}) =>
         vault.getFileByPath(resolve({ path, basePath }));
@@ -155,12 +199,17 @@ module.exports = function (tp) {
 
     const normalizeFolder = (folder = "") => {
         const normalized = normalizePath(folder);
-        return (!normalized || normalized === ".") ? "" : normalized;
+        return !normalized || normalized === "." ? "" : normalized;
     };
 
-    const validateCollisionOptions = ({ overwrite = false, increment = false } = {}) => {
+    const validateCollisionOptions = ({
+        overwrite = false,
+        increment = false,
+    } = {}) => {
         if (overwrite && increment) {
-            fail({ message: `Las opciones "overwrite" e "increment" son mutuamente excluyentes.` });
+            fail({
+                message: `Las opciones "overwrite" e "increment" son mutuamente excluyentes.`,
+            });
         }
     };
 
@@ -176,14 +225,25 @@ module.exports = function (tp) {
                 name: `${baseName} (${index})`,
                 extension: normalizedExtension,
             });
-            if (!ObAPI.file({ path: candidate })) { return candidate; }
+            if (!ObAPI.file({ path: candidate })) {
+                return candidate;
+            }
         }
     };
 
-    const resolveUserPath = ({ path = "", basePath = "", defaultExt = "md", extensionFallbackFrom = null } = {}) => {
+    const resolveUserPath = ({
+        path = "",
+        basePath = "",
+        defaultExt = "md",
+        extensionFallbackFrom = null,
+    } = {}) => {
         const resolved = resolvePath({ path, basePath });
         let { folder, name, extension } = pathInfo(resolved);
-        if (!extension && extensionFallbackFrom && extensionFallbackFrom.extension) {
+        if (
+            !extension &&
+            extensionFallbackFrom &&
+            extensionFallbackFrom.extension
+        ) {
             extension = extensionFallbackFrom.extension;
         }
         if (!extension) {
@@ -197,32 +257,46 @@ module.exports = function (tp) {
     const ObAPI = {
         // STORAGE
         // (Necesitan ser wrappers para que no perder el `this` de app)
-        "load": (key) => app.loadLocalStorage(key),
-        "save": (key, data) => app.saveLocalStorage(key, data),
+        load: (key) => app.loadLocalStorage(key),
+        save: (key, data) => app.saveLocalStorage(key, data),
 
         // GETTERS (Archivos y Carpetas)
-        "file": findFile,
-        "folder": ({ path = "", basePath = "" } = {}) => {
+        file: findFile,
+        folder: ({ path = "", basePath = "" } = {}) => {
             const folder = normalizeFolder(resolvePath({ path, basePath }));
-            return folder === "" ? vault.getRoot() : vault.getFolderByPath(folder);
+            return folder === ""
+                ? vault.getRoot()
+                : vault.getFolderByPath(folder);
         },
-        "root": () => vault.getRoot(),
-        "content": async ({ path = "", basePath = "" } = {}) => await vault.read(requireFile({ path, basePath })),
+        root: () => vault.getRoot(),
+        content: async ({ path = "", basePath = "" } = {}) =>
+            await vault.read(requireFile({ path, basePath })),
 
         // path helpers
-        "normalizePath": normalizePath,
-        "resolvePath": resolvePath,
-        "pathInfo": pathInfo,
-        "parsePath": parsePath,
-        "requirePath": requirePath,
-        "fail": fail,
-        "attempt": attempt,
-        "notify": notify,
+        normalizePath: normalizePath,
+        resolvePath: resolvePath,
+        pathInfo: pathInfo,
+        parsePath: parsePath,
+        requirePath: requirePath,
+        fail: fail,
+        attempt: attempt,
+        notify: notify,
 
         // CONSTRUCTORS
-        "create": async ({ path = "", data = "", options = {}, overwrite = false, increment = false, basePath = "" } = {}) => {
+        create: async ({
+            path = "",
+            data = "",
+            options = {},
+            overwrite = false,
+            increment = false,
+            basePath = "",
+        } = {}) => {
             validateCollisionOptions({ overwrite, increment });
-            const { folder, parsed: newPath } = resolveUserPath({ path, basePath, defaultExt: "md" });
+            const { folder, parsed: newPath } = resolveUserPath({
+                path,
+                basePath,
+                defaultExt: "md",
+            });
             if (increment) {
                 const incremented = incrementedPath(newPath);
                 await ObAPI.createFolder({ path: folder });
@@ -230,7 +304,9 @@ module.exports = function (tp) {
             }
             const existingFile = ObAPI.file({ path: newPath });
             if (existingFile) {
-                if (!overwrite) { fail({ message: `El archivo "${newPath}" ya existe.` }); }
+                if (!overwrite) {
+                    fail({ message: `El archivo "${newPath}" ya existe.` });
+                }
                 await vault.modify(existingFile, data, options);
                 return existingFile;
             }
@@ -238,7 +314,7 @@ module.exports = function (tp) {
             return await vault.create(newPath, data, options);
         },
 
-        "createFolder": async ({ path = "", basePath = "" } = {}) => {
+        createFolder: async ({ path = "", basePath = "" } = {}) => {
             path = resolvePath({ path, basePath });
             if (!path) {
                 return ObAPI.folder({ path: "" });
@@ -251,12 +327,23 @@ module.exports = function (tp) {
                     await vault.createFolder(folder);
                 }
             }
-            if (!existed) { notify({ message: `Carpeta creada: "${path}".`, level: "info" }); }
+            if (!existed) {
+                notify({
+                    message: `Carpeta creada: "${path}".`,
+                    level: "info",
+                });
+            }
             return ObAPI.folder({ path });
         },
 
         // OPERATIONS
-        "copy": async ({ source = "", destination = "", overwrite = false, increment = false, basePath = "" } = {}) => {
+        copy: async ({
+            source = "",
+            destination = "",
+            overwrite = false,
+            increment = false,
+            basePath = "",
+        } = {}) => {
             validateCollisionOptions({ overwrite, increment });
             const sourcePath = resolve({ path: source, basePath });
             const fileObject = requireFile({ path: sourcePath });
@@ -267,7 +354,11 @@ module.exports = function (tp) {
                 targetPath = fileObject.path;
                 shouldIncrement = true;
             } else {
-                const { parsed } = resolveUserPath({ path: destination, basePath, defaultExt: "md" });
+                const { parsed } = resolveUserPath({
+                    path: destination,
+                    basePath,
+                    defaultExt: "md",
+                });
                 targetPath = parsed;
             }
             const { folder } = pathInfo(targetPath);
@@ -276,7 +367,10 @@ module.exports = function (tp) {
                 newPath = incrementedPath(newPath);
             }
             if (!shouldIncrement && newPath === sourcePath) {
-                notify({ message: `La copia no se realizó: el destino es el mismo que el origen.`, level: "info" });
+                notify({
+                    message: `La copia no se realizó: el destino es el mismo que el origen.`,
+                    level: "info",
+                });
                 return fileObject;
             }
             if (ObAPI.folder({ path: newPath })) {
@@ -296,37 +390,72 @@ module.exports = function (tp) {
         },
 
         // Rename
-        "relocate": async ({ source = "", newPath = "", overwrite = false, increment = false, basePath = "" } = {}) => {
+        relocate: async ({
+            source = "",
+            newPath = "",
+            overwrite = false,
+            increment = false,
+            basePath = "",
+        } = {}) => {
             validateCollisionOptions({ overwrite, increment });
             const sourcePath = resolve({ path: source, basePath });
             const fileObject = requireFile({ path: sourcePath });
-            const { parsed: targetPathResolved } = resolveUserPath({ path: newPath, basePath, defaultExt: "md", extensionFallbackFrom: fileObject });
+            const { parsed: targetPathResolved } = resolveUserPath({
+                path: newPath,
+                basePath,
+                defaultExt: "md",
+                extensionFallbackFrom: fileObject,
+            });
             let targetPath = targetPathResolved;
-            if (increment) { targetPath = incrementedPath(targetPath); }
+            if (increment) {
+                targetPath = incrementedPath(targetPath);
+            }
             const { folder } = pathInfo(targetPath);
             if (ObAPI.folder({ path: targetPath })) {
                 fail({ message: `El destino "${targetPath}" es una carpeta.` });
             }
             const existingFile = ObAPI.file({ path: targetPath });
             if (existingFile && existingFile.path !== fileObject.path) {
-                if (!overwrite) { fail({ message: `El archivo "${targetPath}" ya existe.` }); }
+                if (!overwrite) {
+                    fail({ message: `El archivo "${targetPath}" ya existe.` });
+                }
                 await vault.delete(existingFile);
             }
-            if (targetPath === fileObject.path) { return fileObject; }
+            if (targetPath === fileObject.path) {
+                return fileObject;
+            }
             await ObAPI.createFolder({ path: folder });
             await fileManager.renameFile(fileObject, targetPath);
             return requireFile({ path: targetPath });
         },
-        "move": async ({ source = "", folder = "", overwrite = false, increment = false, basePath = "" } = {}) => {
+        move: async ({
+            source = "",
+            folder = "",
+            overwrite = false,
+            increment = false,
+            basePath = "",
+        } = {}) => {
             // Sirve únicamente para cambiar la carpeta del archivo. No el nombre del archivo.
             validateCollisionOptions({ overwrite, increment });
             const fileObject = requireFile({ path: source, basePath });
             let { basename: name, extension } = fileObject;
             folder = normalizeFolder(folder);
             const newPath = parsePath({ folder, name, extension });
-            return await ObAPI.relocate({ source, newPath, overwrite, increment, basePath });
+            return await ObAPI.relocate({
+                source,
+                newPath,
+                overwrite,
+                increment,
+                basePath,
+            });
         },
-        "rename": async ({ source = "", title = "", overwrite = false, increment = false, basePath = "" } = {}) => {
+        rename: async ({
+            source = "",
+            title = "",
+            overwrite = false,
+            increment = false,
+            basePath = "",
+        } = {}) => {
             // Preferible cuando solo se desea cambiar el nombre del archivo.
             // Sin embargo, soporta también cambiar la carpeta del archivo.
             validateCollisionOptions({ overwrite, increment });
@@ -346,18 +475,51 @@ module.exports = function (tp) {
                 extension = titleInfo.extension;
             }
             const newPath = parsePath({ folder, name, extension });
-            return await ObAPI.relocate({ source: sourcePath, newPath, overwrite, increment });
+            return await ObAPI.relocate({
+                source: sourcePath,
+                newPath,
+                overwrite,
+                increment,
+            });
         },
 
         // Delete
-        "trash": async ({ path = "", basePath = "" } = {}) => await fileManager.trashFile(requireFile({ path, basePath })),
-        "delete": async ({ path = "", basePath = "" } = {}) => await vault.delete(requireFile({ path, basePath })),
+        trash: async ({ path = "", basePath = "" } = {}) =>
+            await fileManager.trashFile(requireFile({ path, basePath })),
+        delete: async ({ path = "", basePath = "" } = {}) =>
+            await vault.delete(requireFile({ path, basePath })),
 
         // Modify
-        "rewrite": async ({ path = "", data = "", options = {}, basePath = "" } = {}) => await vault.modify(requireFile({ path, basePath }), data, options),
-        "metadata": async ({ path = "", fn = (frontmatter) => { }, basePath = "" } = {}) => await fileManager.processFrontMatter(requireFile({ path, basePath }), fn),
-        "append": async ({ path = "", data = "", options = {}, basePath = "" } = {}) => await vault.append(requireFile({ path, basePath }), data, options),
-        "process": async ({ path = "", fn = (data) => { }, options = {}, basePath = "" } = {}) => await vault.process(requireFile({ path, basePath }), fn, options),
+        rewrite: async ({
+            path = "",
+            data = "",
+            options = {},
+            basePath = "",
+        } = {}) =>
+            await vault.modify(requireFile({ path, basePath }), data, options),
+        metadata: async ({
+            path = "",
+            fn = (frontmatter) => {},
+            basePath = "",
+        } = {}) =>
+            await fileManager.processFrontMatter(
+                requireFile({ path, basePath }),
+                fn,
+            ),
+        append: async ({
+            path = "",
+            data = "",
+            options = {},
+            basePath = "",
+        } = {}) =>
+            await vault.append(requireFile({ path, basePath }), data, options),
+        process: async ({
+            path = "",
+            fn = (data) => {},
+            options = {},
+            basePath = "",
+        } = {}) =>
+            await vault.process(requireFile({ path, basePath }), fn, options),
     };
 
     return ObAPI;

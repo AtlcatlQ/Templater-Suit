@@ -12,13 +12,17 @@ module.exports = async function (tp) {
         const confirmed = await confirm({
             placeholder: "Ya existe una configuración. ¿Deseas reemplazarla?",
         });
-        if (confirmed !== true) { return ""; }
+        if (confirmed !== true) {
+            return "";
+        }
         wizardResult = await config.wizard({ force: true });
     } else {
         wizardResult = await config.wizard();
     }
 
-    if (!wizardResult) { return ""; }
+    if (!wizardResult) {
+        return "";
+    }
 
     const { notify } = await tp.user.obAPI(tp);
     notify({ message: "Configuración de Templater-Suit guardada." });
