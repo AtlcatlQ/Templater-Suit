@@ -406,5 +406,6 @@ module.exports = function (tp) {
         pathOperations,
         fileAndArgoContracts,
         ...tp.user["tS-config-tests"](tp),
+        ...tp.user["tS-SimpleTP-tests"](tp),
     };
 };
